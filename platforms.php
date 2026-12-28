@@ -37,6 +37,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['add'])) {
 if (isset($_GET['added']) && ($p = platform((int)$_GET['added']))) {
     $note = ['ok', "{$p['name']} eklendi" . ($p['status'] === 'ignored' ? ' (faturalanmaz).' : '.')];
 }
+if (!$note && isset($_GET['ok'])) {
+    $note = ['ok', mb_substr((string)$_GET['ok'], 0, 200)];
+}
 
 $list = platforms();
 layoutStart('Platformlar', 'platforms');

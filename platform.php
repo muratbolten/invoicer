@@ -49,6 +49,19 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             $db->commit();
             $back('Platform kaydedildi.');
         }
+    } elseif ($action === 'delete_platform') {
+        // Yanlış eklenen platform: modelleri ve oyunlarıyla silinir, Wholex'te duruyorsa yeni platformlar listesine döner.
+        $games = platformGames($orgId);
+        $db->beginTransaction();
+        $db->prepare('DELETE FROM platform_games WHERE org_id = ?')->execute([$orgId]);
+        $db->prepare('UPDATE platforms SET default_model_id = NULL WHERE org_id = ?')->execute([$orgId]);
+        $db->prepare('DELETE FROM billing_models WHERE org_id = ?')->execute([$orgId]);
+        $db->prepare('DELETE FROM platforms WHERE org_id = ?')->execute([$orgId]);
+        logChange($user['username'], 'platform', $orgId, 'delete', ['old' => $p, 'models' => $models,
+            'games' => count($games)]);
+        $db->commit();
+        header('Location: platforms.php?ok=' . rawurlencode("{$p['name']} silindi."), true, 303);
+        exit;
     } elseif ($action === 'add_model') {
         [$m, $err] = parseModelForm($_POST);
         if (!$err && nicknameTaken($orgId, $m['nickname'])) {
@@ -129,6 +142,7 @@ function historyText(array $row): string {
         'platform.update' => 'Platform güncellendi: ' . implode(', ', array_map(fn($k) => (HISTORY_FIELDS[$k] ?? $k) . ' '
             . historyValue($k, $d['old'][$k] ?? null) . ' → ' . historyValue($k, $d['new'][$k] ?? null), array_keys(array_filter($d['new'] ?? [],
             fn($v, $k) => ($d['old'][$k] ?? null) != $v, ARRAY_FILTER_USE_BOTH)))),
+        'platform.delete' => 'Platform silindi',
         'billing_model.add' => 'Model eklendi: ' . $m($d),
         'billing_model.update' => 'Model değişti: ' . $m($d['old'] ?? []) . ' → ' . $m($d['new'] ?? []),
         'billing_model.delete' => 'Model silindi: ' . $m($d['old'] ?? []),
@@ -203,4 +217,14 @@ layoutStart($p['name'], 'platforms');
   </table>
   <?php endif; ?>
 </div>
+
+<form method="post" class="card form-card stack">
+  <h3>Platformu sil</h3>
+  <?= csrfField() ?>
+  <p class="help muted">Yanlış eklenen platform içindir. Modelleri ve oyun listesi de silinir; platform Wholex'te duruyorsa
+    Platformlar sayfasında yeniden "yeni platform" olarak görünür. Faturalamak istemediğiniz bir platform için silmek yerine
+    durumunu Faturalanmaz yapın.</p>
+  <button type="submit" name="action" value="delete_platform" class="btn danger"
+    data-confirm="<?= h($p['name']) ?> modelleri ve oyun listesiyle birlikte silinsin mi?">Platformu sil</button>
+</form>
 <?php layoutEnd(['assets/confirm.js']);

@@ -48,7 +48,8 @@ if ($fmt === 'xlsx') {
     $s->setCellValue('A1', $title);
     $s->getStyle('A1')->getFont()->setBold(true)->setSize(14);
     $info = [['Platform', $inv['org_name'] . ' (' . $inv['org_id'] . ')'], ['Dönem', $inv['month']], ['Fatura para birimi', $cur],
-        ['Kesim', $issued], ['Muhasebe fatura no', (string)($inv['accounting_no'] ?? '')]];
+        ['Kesim', $issued], ['Muhasebe fatura no', (string)($inv['accounting_no'] ?? '')],
+        ['Hesap', splitLabel((int)($sum['operator_split'] ?? 1))]];
     if ($inv['status'] === 'cancelled') {
         $info[] = ['Durum', 'İPTAL: ' . $inv['cancel_reason']];
     }
@@ -152,6 +153,7 @@ ob_start();
 <table class="info">
   <tr><td><b>Platform</b></td><td><?= $e($inv['org_name']) ?> (<?= (int)$inv['org_id'] ?>)</td><td><b>Dönem</b></td><td><?= $e($inv['month']) ?></td></tr>
   <tr><td><b>Fatura para birimi</b></td><td><?= $e($cur) ?></td><td><b>Kesim</b></td><td><?= $e($issued) ?></td></tr>
+  <tr><td><b>Hesap</b></td><td colspan="3"><?= $e(splitLabel((int)($sum['operator_split'] ?? 1))) ?></td></tr>
   <?php if ($inv['accounting_no']): ?><tr><td><b>Muhasebe fatura no</b></td><td colspan="3"><?= $e($inv['accounting_no']) ?></td></tr><?php endif; ?>
 </table>
 <table style="width:60%">

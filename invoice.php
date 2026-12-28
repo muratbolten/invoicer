@@ -96,12 +96,13 @@ layoutStart('Fatura kes', 'invoice');
     <tbody>
     <?php foreach ($calc['models'] as $nick => $m): ?>
       <tr><td><?= h($nick) ?></td><td><?= BASIS_LABELS[$m['basis']] ?></td><td class="r num"><?= fmtRate($m['rate']) ?></td>
-        <td class="r num"><?= $m['lines'] ?><?= $m['clipped'] ? ' <span class="muted">(' . $m['clipped'] . ' negatif → 0)</span>' : '' ?></td>
+        <td class="r num"><?= $m['lines'] ?><?= $m['clipped'] ? ' <span class="muted">(' . $m['clipped'] . ($calc['operator_split'] ? ' negatif satır' : ' negatif oyun') . ' → 0)</span>' : '' ?></td>
         <td class="r num"><?= money($m['amount']) ?></td></tr>
     <?php endforeach; ?>
       <tr class="total"><td colspan="4"><strong>Toplam</strong></td><td class="r num"><strong><?= money($calc['total']) ?></strong></td></tr>
     </tbody>
   </table>
+  <p class="empty"><?= h(splitLabel($calc['operator_split'])) ?> <a href="platform.php?id=<?= $orgId ?>">Platform ayarı</a></p>
 </form>
 
 <div class="card tbl-card">
@@ -118,4 +119,4 @@ layoutStart('Fatura kes', 'invoice');
 
 <?php require __DIR__ . '/invoice_lines.php'; renderInvoiceLines($calc['lines'], $p['currency']); ?>
 <?php endif; ?>
-<?php layoutEnd(['assets/confirm.js']);
+<?php layoutEnd(['assets/confirm.js', 'assets/lines.js']);

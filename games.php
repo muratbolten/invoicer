@@ -38,11 +38,13 @@ if (!$note && isset($_GET['ok'])) {
 
 $wxError = null;
 $rows = $pending = $skipped = [];
+$queried = false;
 if ($p && $p['status'] === 'active') {
     [$wx, $wxError] = wholexOrError();
     if ($wx) {
         ['rows' => $rows, 'skipped' => $skipped] = monthRows($wx, $orgId, $month);
         $pending = pendingBets($wx, $orgId, $month);
+        $queried = true;
     }
 }
 $known = $p ? platformGames($orgId) : [];
@@ -124,8 +126,8 @@ layoutStart('Oyunlar', 'games');
 
 <?php if ($pending): ?>
 <div class="card tbl-card">
-  <div class="card-h"><h3><?= h($month) ?> ayında sonucu won/lost olmayan bahisler</h3></div>
-  <p class="empty">Bunlar faturaya girmez. Bahis oluşturulduğu aya sayılır: "pending" olanlar fatura kesilmeden sonuçlanırsa bu ayın faturasına girer, sonra sonuçlanırsa hiçbir faturaya girmez.</p>
+  <div class="card-h"><h3><?= h($month) ?> ayında sonuçlanmamış bahisler</h3></div>
+  <p class="empty">Sonucu won, lost, cancelled ya da rollback olmayan bahisler. Bunlar faturaya girmez. Bahis oluşturulduğu aya sayılır: "pending" olanlar fatura kesilmeden sonuçlanırsa bu ayın faturasına girer, sonra sonuçlanırsa hiçbir faturaya girmez.</p>
   <table class="tbl">
     <thead><tr><th>Tablo</th><th>Sonuç</th><th>Para birimi</th><th class="r">Adet</th><th class="r">Tutar</th></tr></thead>
     <tbody>
@@ -136,6 +138,8 @@ layoutStart('Oyunlar', 'games');
     </tbody>
   </table>
 </div>
+<?php elseif ($queried): ?>
+<?= noticeBox(['ok', "$month ayında sonuçlanmamış bahis yok."]) ?>
 <?php endif; ?>
 
 <?php if ($skipped): ?>

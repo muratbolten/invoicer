@@ -94,7 +94,7 @@ function monthRows(PDO $pdo, int $orgId, string $month): array {
     return ['rows' => $stmt->fetchAll(), 'skipped' => $bt['skipped']];
 }
 
-// Fatura ayında açılıp sonucu won/lost olmayan bahisler (result değerine ve para birimine göre adet ve tutar).
+// Fatura ayında açılıp henüz sonuçlanmamış bahisler: won/lost dışında, bilinen kapanışlar (cancelled, rollback) hariç.
 // Örn. pending (henüz sonuçlanmamış), cancelled. Fatura kesmeden önce gösterilir.
 function pendingBets(PDO $pdo, int $orgId, string $month): array {
     $bt = betTables($pdo);
@@ -104,7 +104,7 @@ function pendingBets(PDO $pdo, int $orgId, string $month): array {
     [$start, $end] = monthRange($month);
     $union = betUnion($bt['tables'],
         "'{table}' AS t, coalesce(b.result::text, '(boş)') AS result, b.currency_code, count(*) AS bets, sum(b.bet_amount::numeric) AS sell",
-        "AND (b.result IS NULL OR b.result NOT IN ('lost','won'))", "b.result, b.currency_code");
+        "AND (b.result IS NULL OR b.result NOT IN ('lost','won','cancelled','rollback'))", "b.result, b.currency_code");
     $stmt = $pdo->prepare("SELECT t AS bet_table, result, currency_code AS currency, sum(bets)::bigint AS bets, round(sum(sell), 2)::text AS sell
         FROM ($union) x GROUP BY t, result, currency_code ORDER BY t, result, currency_code");
     $stmt->execute(['start' => $start, 'end' => $end, 'org' => $orgId]);

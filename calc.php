@@ -1,12 +1,16 @@
 <?php
 // Fatura hesabı (Excel'deki toInvoice formüllerinin karşılığı), satır = operatör + oyun + para birimi:
 //   GGR = ciro - ödeme; komisyon = (GGR ya da ciro) × oyunun modelindeki oran;
-//   tutar = komisyon / kur (1 fatura para birimi = kur × satır para birimi), negatifse 0 (satır bazında, mahsup yok).
+//   tutar = komisyon / kur (1 fatura para birimi = kur × satır para birimi).
+// Negatif kesme platformun operator_split ayarına göre:
+//   açık (1): her operatör + oyun + para birimi satırı ayrı ayrı 0'a kesilir (operatörler arası mahsup yok);
+//   kapalı (0): oyun + para birimi toplamı 0'a kesilir; toplam pozitifse operatör satırları olduğu gibi (negatifler
+//   dahil) girer, negatifse o oyunun bütün satırları 0 olur (eski Excel/query hesabı, show_subscriber = false).
 // Toplam = satır tutarlarının toplamı, 2 haneye yuvarlanır. Model ara toplamları aynı satırlardan.
 // Engeller (fatura kesilmez): platform faturalanmaz, onay bekleyen yeni oyun, kuru bulunamayan para birimi.
 
 function buildInvoice(PDO $pdo, array $p, string $month, string $username): array {
-    $out = ['blocks' => [], 'lines' => [], 'models' => [], 'fx' => [], 'pending' => [], 'skipped' => [],
+    $out = ['operator_split' => (int)($p['operator_split'] ?? 1), 'blocks' => [], 'lines' => [], 'models' => [], 'fx' => [], 'pending' => [], 'skipped' => [],
         'total' => 0.0, 'fx_error' => null, 'new_games' => [], 'missing_fx' => []];
     if ($p['status'] !== 'active' || !$p['currency']) {
         $out['blocks'][] = 'Platform faturalanmaz olarak işaretli.';
@@ -45,14 +49,32 @@ function buildInvoice(PDO $pdo, array $p, string $month, string $username): arra
         return $out;
     }
 
+    $commissionOf = function (array $r) use ($known): float {
+        $g = $known[(int)$r['game_id']];
+        return ((float)($g['basis'] === 'turnover' ? $r['sell'] : (float)$r['sell'] - (float)$r['paid'])) * (float)$g['rate'] / 100;
+    };
+    $gameSum = [];  // "oyun|para birimi" => komisyon toplamı (operator_split kapalıyken kesme buna göre)
+    foreach ($rows as $r) {
+        $k = $r['game_id'] . '|' . $r['currency'];
+        $gameSum[$k] = ($gameSum[$k] ?? 0.0) + $commissionOf($r);
+    }
+    $clippedGames = [];
     $total = 0.0;
     foreach ($rows as $r) {
         $g = $known[(int)$r['game_id']];
         $sell = (float)$r['sell'];
         $paid = (float)$r['paid'];
-        $commission = ($g['basis'] === 'turnover' ? $sell : $sell - $paid) * (float)$g['rate'] / 100;
+        $commission = $commissionOf($r);
         $f = $out['fx'][$r['currency']];
-        $amount = max(0.0, $commission / $f['rate']);
+        $k = $r['game_id'] . '|' . $r['currency'];
+        if ($out['operator_split']) {
+            $amount = max(0.0, $commission / $f['rate']);
+            $clipped = $commission < 0;
+        } else {
+            $amount = $gameSum[$k] < 0 ? 0.0 : $commission / $f['rate'];
+            $clipped = $gameSum[$k] < 0 && !isset($clippedGames[$k]);
+            $clippedGames[$k] = true;
+        }
         $out['lines'][] = ['subscriber_id' => (int)$r['subscriber_id'], 'subscriber_name' => (string)$r['subscriber_name'],
             'game_id' => (int)$r['game_id'], 'game_name' => (string)$r['game_name'], 'currency' => $r['currency'],
             'bets' => (int)$r['bets'], 'sell' => $sell, 'paid' => $paid, 'model' => $g['nickname'], 'basis' => $g['basis'],
@@ -62,7 +84,7 @@ function buildInvoice(PDO $pdo, array $p, string $month, string $username): arra
         $m ??= ['basis' => $g['basis'], 'rate' => (float)$g['rate'], 'amount' => 0.0, 'lines' => 0, 'clipped' => 0];
         $m['amount'] += $amount;
         $m['lines']++;
-        $m['clipped'] += $commission < 0 ? 1 : 0;
+        $m['clipped'] += $clipped ? 1 : 0;
         unset($m);
         $total += $amount;
     }
@@ -89,4 +111,9 @@ function fxSourceLabel(string $source, ?int $days = null): string {
         'manual' => 'Elle',
         default => $source,
     };
+}
+
+function splitLabel(int $split): string {
+    return $split ? 'Operatör kırılımlı: negatif her operatör + oyun + para birimi satırında 0\'a kesildi.'
+        : 'Oyun bazında: negatif oyun + para birimi toplamında 0\'a kesildi, aynı oyunda operatörler mahsuplaştı.';
 }

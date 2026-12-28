@@ -31,6 +31,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         $currency = strtoupper(trim((string)($_POST['currency'] ?? '')));
         $default = (int)($_POST['default_model_id'] ?? 0);
         $pnote = mb_substr(trim((string)($_POST['note'] ?? '')), 0, 500);
+        $split = isset($_POST['operator_split']) ? 1 : 0;
         if ($status === 'active' && !$models) {
             $note = ['error', 'Faturalanır yapmak için önce aşağıdan bir fatura modeli ekleyin.'];
         } elseif ($status === 'active' && !validCurrency($currency)) {
@@ -39,12 +40,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             $note = ['error', 'Varsayılan modeli seçin.'];
         } else {
             $new = ['status' => $status, 'currency' => $currency !== '' ? $currency : null,
-                'default_model_id' => in_array($default, $modelIds, true) ? $default : null, 'note' => $pnote];
+                'default_model_id' => in_array($default, $modelIds, true) ? $default : null, 'note' => $pnote,
+                'operator_split' => $split];
             $old = array_intersect_key($p, $new);
             $db->beginTransaction();
-            $db->prepare("UPDATE platforms SET status = ?, currency = ?, default_model_id = ?, note = ?,
+            $db->prepare("UPDATE platforms SET status = ?, currency = ?, default_model_id = ?, note = ?, operator_split = ?,
                 updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE org_id = ?")
-                ->execute([$new['status'], $new['currency'], $new['default_model_id'], $new['note'], $orgId]);
+                ->execute([$new['status'], $new['currency'], $new['default_model_id'], $new['note'], $split, $orgId]);
             logChange($user['username'], 'platform', $orgId, 'update', ['old' => $old, 'new' => $new]);
             $db->commit();
             $back('Platform kaydedildi.');
@@ -123,12 +125,14 @@ $stmt = $db->prepare("SELECT * FROM change_log WHERE (entity = 'platform' AND en
 $stmt->execute(['o' => $orgId]);
 $history = $stmt->fetchAll();
 
-const HISTORY_FIELDS = ['status' => 'durum', 'currency' => 'para birimi', 'default_model_id' => 'varsayılan model', 'note' => 'not'];
+const HISTORY_FIELDS = ['status' => 'durum', 'currency' => 'para birimi', 'default_model_id' => 'varsayılan model', 'note' => 'not',
+    'operator_split' => 'operatör kırılımlı hesap'];
 
 function historyValue(string $key, mixed $v): string {
     return match (true) {
         $v === null || $v === '' => '-',
         $key === 'status' => $v === 'active' ? 'faturalanır' : 'faturalanmaz',
+        $key === 'operator_split' => (int)$v ? 'açık' : 'kapalı',
         $key === 'default_model_id' => (billingModel((int)$v)['nickname'] ?? "#$v"),
         default => (string)$v,
     };
@@ -169,6 +173,10 @@ layoutStart($p['name'], 'platforms');
     <?php foreach ($models as $m): ?><option value="<?= (int)$m['id'] ?>"<?= (int)$p['default_model_id'] === (int)$m['id'] ? ' selected' : '' ?>><?= h($m['nickname']) ?> · <?= BASIS_LABELS[$m['basis']] ?> <?= fmtRate((float)$m['rate']) ?></option><?php endforeach; ?>
   </select></label>
   <label class="field"><span>Not</span><input name="note" maxlength="500" value="<?= h($p['note']) ?>"></label>
+  <label class="check"><input type="checkbox" name="operator_split" value="1"<?= (int)$p['operator_split'] ? ' checked' : '' ?>> Operatör kırılımlı hesapla</label>
+  <p class="help muted">Açık: negatif tutar her operatör + oyun + para birimi satırında 0'a kesilir, operatörler mahsuplaşmaz.
+    Kapalı: negatif tutar oyun + para birimi toplamında 0'a kesilir, aynı oyunda operatörlerin negatifi diğerlerinden düşülür
+    (eski Excel/query hesabı). Ekte operatör kırılımı her iki durumda da görünür.</p>
   <p class="help muted">Yeni gelen oyunlar varsayılan modelle önünüze gelir.</p>
   <button type="submit" class="btn primary">Kaydet</button>
 </form>

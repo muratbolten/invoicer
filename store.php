@@ -135,6 +135,9 @@ const STORE_MIGRATIONS = [
             amount REAL NOT NULL
         );
         CREATE INDEX invoice_lines_invoice ON invoice_lines(invoice_id);",
+    // Operatör kırılımlı hesap: 1 = negatif operatör + oyun + para birimi satırında 0'a kesilir (operatörler arası mahsup yok);
+    // 0 = oyun + para birimi toplamında kesilir (aynı oyunda operatörler mahsuplaşır; eski Excel/query davranışı).
+    5 => "ALTER TABLE platforms ADD COLUMN operator_split INTEGER NOT NULL DEFAULT 1;",
 ];
 
 function store(): PDO {
@@ -368,7 +371,7 @@ function saveInvoice(array $p, string $month, array $calc, string $username): in
     try {
         $db->prepare('INSERT INTO invoices (org_id, org_name, month, currency, total, summary, issued_by) VALUES (?, ?, ?, ?, ?, ?, ?)')
             ->execute([(int)$p['org_id'], $p['name'], $month, $p['currency'], $calc['total'],
-                json_encode(['models' => $calc['models'], 'fx' => $calc['fx'], 'pending' => $calc['pending'],
+                json_encode(['operator_split' => $calc['operator_split'], 'models' => $calc['models'], 'fx' => $calc['fx'], 'pending' => $calc['pending'],
                     'skipped' => array_keys($calc['skipped'])], JSON_UNESCAPED_UNICODE), $username]);
         $id = (int)$db->lastInsertId();
         $ins = $db->prepare('INSERT INTO invoice_lines (invoice_id, subscriber_id, subscriber_name, game_id, game_name, currency,

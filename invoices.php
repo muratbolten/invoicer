@@ -99,6 +99,7 @@ layoutStart($inv['org_name'] . ' ' . $inv['month'], 'invoices');
       <tr class="total"><td colspan="4"><strong>Toplam</strong></td><td class="r num"><strong><?= money((float)$inv['total']) ?></strong></td></tr>
     </tbody>
   </table>
+  <p class="empty"><?= h(splitLabel((int)($sum['operator_split'] ?? 1))) ?></p>
 </div>
 
 <div class="card tbl-card">
@@ -131,4 +132,4 @@ layoutStart($inv['org_name'] . ' ' . $inv['month'], 'invoices');
   <button type="submit" name="cancel" value="1" class="btn danger" data-confirm="Fatura iptal edilsin mi?">İptal et</button>
 </form>
 <?php endif; ?>
-<?php layoutEnd(['assets/confirm.js']);
+<?php layoutEnd(['assets/confirm.js', 'assets/lines.js']);

@@ -359,3 +359,6 @@ table.tbl input:focus, table.tbl select:focus { border-color: var(--accent); out
 .tbl tr.group td { background: var(--surface-2); }
 .tbl tr.total td { border-top: 2px solid var(--border); }
 .tbl td.neg { color: var(--down); }
+label.check { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.tbl button.tgl { width: 22px; height: 22px; margin-right: 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font-weight: 700; line-height: 1; cursor: pointer; }
+.tbl td.indent { padding-left: 40px; }

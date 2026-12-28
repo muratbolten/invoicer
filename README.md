@@ -4,8 +4,14 @@ Platformlara (Wholex `organizations`) aylık fatura hazırlar. Resmi fatura muha
 invoicer tek satırlık tutarı ve müşteriye gidecek eki (Excel/PDF) üretir. İhtiyaç ve kararlar: proje dosyası
 `invoicer/ihtiyac.md`. Önce Global, sonra State'e aynı kodla ayrı `.env` ile kurulur.
 
-Bu sürüm (2. adım): Platformlar, platform oyunları ve kurlar. Fatura kesme ve ek (Excel/PDF) 3. adımda.
+Ekranlar: Fatura kes, Faturalar, Platformlar, Oyunlar, Kurlar.
 
+- **Fatura kes** (`invoice.php?org=&month=`): kontroller (onay bekleyen yeni oyun ve kuru bulunamayan para birimi
+  faturayı durdurur; açık bahis uyarı verir), önizleme ve "Faturayı kes". Satır = operatör + oyun + para birimi;
+  komisyon = (GGR ya da ciro) × oyunun modelindeki oran; tutar = komisyon / kur, negatifse 0 (satır bazında). Model ara
+  toplamları ve toplam (2 hane). Kesimde hesap yeniden yapılır ve satırlar, model/oran, kurlar (kaynaklarıyla) donar.
+- **Faturalar** (`invoices.php`, `?id=`): kesilen faturalar; muhasebe fatura no; Excel (Özet + Detay) ve PDF
+  (`export.php?id=&fmt=xlsx|pdf`, PhpSpreadsheet/Dompdf); iptal (nedenle, kayıtta kalır). Platform + ay için tek geçerli fatura.
 - **Platformlar** (`platforms.php`): invoicer'daki platformlar ve Wholex'te olup henüz eklenmemiş platformlar
   (`organizations.business_id IN INVOICER_BUSINESS_IDS`, silinmişler hariç). Yeni platform ya **Faturalanır**
   (fatura para birimi + ilk fatura modeli, bu model varsayılan olur) ya da **Faturalanmaz** (ör. test) olarak eklenir.

@@ -17,7 +17,7 @@ server {
     location ^~ /assets/ { try_files $uri =404; }
 
     # Yalnızca bu sayfalar PHP'ye gider; diğer her şey (lib.php, store.php, tools ...) 404
-    location ~ ^/(platforms|platform|games|rates|login|account)\.php$ {
+    location ~ ^/(invoice|invoices|export|platforms|platform|games|rates|login|account)\.php$ {
         include fastcgi_params;
         fastcgi_param SCRIPT_FILENAME /app$fastcgi_script_name;
         fastcgi_param SCRIPT_NAME $fastcgi_script_name;

@@ -1,6 +1,6 @@
 # Invoicer: php-fpm (8.3), pdo_pgsql (Wholex, salt okuma) + pdo_sqlite (kendi DB'si) + Composer bağımlılıkları
 # (PhpSpreadsheet, Dompdf: fatura eki Excel/PDF). nginx (docker/web.Dockerfile) önünde.
-FROM php:8.3.36-fpm-alpine AS base
+FROM php:8.3.38-fpm-alpine AS base
 RUN apk add --no-cache libpq libzip libpng freetype libjpeg-turbo \
  && apk add --no-cache --virtual .build-deps postgresql-dev libzip-dev libpng-dev freetype-dev libjpeg-turbo-dev \
  && docker-php-ext-configure gd --with-freetype --with-jpeg \

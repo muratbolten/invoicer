@@ -119,3 +119,32 @@ function rowGames(array $rows): array {
     }
     return $games;
 }
+
+// Ayın para birimleri: bu kurulumun bütün platformlarında (business_id) won/lost bahis yapılan para birimleri, FUN hariç.
+// Döner: [currency => ['bets' => , 'sell' => ]] (bahis sayısına göre azalan)
+function monthCurrencies(PDO $pdo, string $month): array {
+    [$start, $end] = monthRange($month);
+    $bids = implode(',', businessIds() ?: [-1]);
+    $parts = [];
+    foreach (betTables($pdo)['tables'] as $t) {
+        $parts[] = "SELECT b.currency_code AS currency, COUNT(*) AS bets, SUM(b.bet_amount::numeric) AS sell
+    FROM online_game_system.$t b
+    JOIN subscriber_system.users u ON b.user_id = u.id
+    JOIN subscriber_system.subscribers s ON u.subscriber_id = s.id
+    JOIN subscriber_system.organizations o ON o.id = s.organization_id
+    WHERE b.created_at >= :start AND b.created_at < :end
+      AND b.currency_code <> 'FUN' AND b.result IN ('lost','won') AND o.business_id IN ($bids)
+    GROUP BY b.currency_code";
+    }
+    if (!$parts) {
+        return [];
+    }
+    $stmt = $pdo->prepare('SELECT currency, SUM(bets) AS bets, SUM(sell) AS sell FROM (' . implode("\n  UNION ALL\n  ", $parts)
+        . ') x GROUP BY currency ORDER BY SUM(bets) DESC');
+    $stmt->execute(['start' => $start, 'end' => $end]);
+    $out = [];
+    foreach ($stmt as $r) {
+        $out[$r['currency']] = ['bets' => (int)$r['bets'], 'sell' => (float)$r['sell']];
+    }
+    return $out;
+}

@@ -251,6 +251,13 @@ function savePlatformGames(int $orgId, array $games, string $username): int {
 
 // ---- Kurlar ----
 
+// Faturalanan platformların fatura para birimleri (kur bunlardan diğerlerine); hiç yoksa EUR.
+function invoiceBases(): array {
+    $b = store()->query("SELECT DISTINCT currency FROM platforms WHERE status = 'active' AND currency IS NOT NULL ORDER BY currency")
+        ->fetchAll(PDO::FETCH_COLUMN);
+    return $b ?: ['EUR'];
+}
+
 function storedRates(string $month): array {
     $stmt = store()->prepare('SELECT * FROM fx_rates WHERE month = ? ORDER BY base, quote');
     $stmt->execute([$month]);

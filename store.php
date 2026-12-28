@@ -79,6 +79,23 @@ const STORE_MIGRATIONS = [
             updated_by TEXT NOT NULL,
             PRIMARY KEY (month, base, quote)
         );",
+    // Yedek kur kaynağı currency-api (fawazahmed0/exchange-api): source'a eklenir, days = ortalamaya giren gün sayısı
+    3 => "
+        CREATE TABLE fx_rates_new (
+            month TEXT NOT NULL,
+            base TEXT NOT NULL,
+            quote TEXT NOT NULL,
+            rate REAL NOT NULL CHECK (rate > 0),
+            source TEXT NOT NULL CHECK (source IN ('frankfurter', 'currency-api', 'manual')),
+            days INTEGER,
+            updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+            updated_by TEXT NOT NULL,
+            PRIMARY KEY (month, base, quote)
+        );
+        INSERT INTO fx_rates_new (month, base, quote, rate, source, updated_at, updated_by)
+            SELECT month, base, quote, rate, source, updated_at, updated_by FROM fx_rates;
+        DROP TABLE fx_rates;
+        ALTER TABLE fx_rates_new RENAME TO fx_rates;",
 ];
 
 function store(): PDO {
@@ -264,14 +281,14 @@ function storedRates(string $month): array {
     return $stmt->fetchAll();
 }
 
-function saveRate(string $month, string $base, string $quote, float $rate, string $source, string $username): void {
+function saveRate(string $month, string $base, string $quote, float $rate, string $source, string $username, ?int $days = null): void {
     $stmt = store()->prepare('SELECT rate, source FROM fx_rates WHERE month = ? AND base = ? AND quote = ?');
     $stmt->execute([$month, $base, $quote]);
     $old = $stmt->fetch() ?: null;
-    store()->prepare("INSERT INTO fx_rates (month, base, quote, rate, source, updated_by) VALUES (?, ?, ?, ?, ?, ?)
-        ON CONFLICT (month, base, quote) DO UPDATE SET rate = excluded.rate, source = excluded.source,
+    store()->prepare("INSERT INTO fx_rates (month, base, quote, rate, source, days, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (month, base, quote) DO UPDATE SET rate = excluded.rate, source = excluded.source, days = excluded.days,
         updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), updated_by = excluded.updated_by")
-        ->execute([$month, $base, $quote, $rate, $source, $username]);
+        ->execute([$month, $base, $quote, $rate, $source, $days, $username]);
     if (!$old || (float)$old['rate'] !== $rate || $old['source'] !== $source) {
         logChange($username, 'fx_rate', null, $old ? 'update' : 'add', ['month' => $month, 'base' => $base, 'quote' => $quote,
             'old' => $old, 'new' => ['rate' => $rate, 'source' => $source]]);

@@ -18,7 +18,7 @@ Bu sürüm (2. adım): Platformlar, platform oyunları ve kurlar. Fatura kesme v
   değiştirilebilir. Bahis `created_at` ayına sayılır, `FUN` hariç, yalnız `won`/`lost`; o ayın diğer sonuçları
   (pending, cancelled, push, boş) ayrı tabloda gösterilir. Oyun = `game_variant_skins.unique_game_id`.
 - **Kurlar** (`rates.php?month=`): ayın ortalama kuru (1 fatura para birimi = kur × para birimi). Kaynak
-  Frankfurter v2 (`/v2/rates?group=month`, `INVOICER_FX_URL`); bulunmayan kur elle girilir. Kurlar ay başına
+  Frankfurter v2 (`/v2/rates?group=month`, `INVOICER_FX_URL`); orada olmayanlar currency-api'den (github.com/fawazahmed0/exchange-api, jsDelivr ya da pages.dev günlük dosyaları, ayın günlerinin ortalaması, `INVOICER_FX_BACKUP_URL`); ikisinde de yoksa elle girilir. Kurlar ay başına
   saklanır ve fatura bunları kullanır; kuru olmayan para birimi faturayı durdurur (1 varsayılmaz).
 
 ## Veri

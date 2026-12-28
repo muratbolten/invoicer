@@ -9,6 +9,8 @@
 //                           ve varsayılan model zorunluluğu uygulamada (addPlatform, platform.php) denetlenir.
 //   billing_models          platformun fatura modelleri: nickname (ör. VCH), tip (ggr|turnover), oran (yüzde, ör. 8)
 //   change_log              her değişiklik: kim, ne zaman, ne (eski/yeni değer JSON)
+//   platform_games          platformun faturalanan oyunları (unique_game_id) ve bağlı oldukları fatura modeli
+//   fx_rates                ay ortalaması kurlar: 1 base = rate quote (ör. 2026-10 EUR→TRY 55,43); kaynak Frankfurter ya da elle
 
 const STORE_MIGRATIONS = [
     1 => "
@@ -56,6 +58,27 @@ const STORE_MIGRATIONS = [
             detail TEXT NOT NULL DEFAULT '{}'
         );
         CREATE INDEX change_log_entity ON change_log(entity, entity_id);",
+    2 => "
+        CREATE TABLE platform_games (
+            org_id INTEGER NOT NULL REFERENCES platforms(org_id) ON DELETE CASCADE,
+            game_id INTEGER NOT NULL,
+            game_name TEXT NOT NULL,
+            model_id INTEGER NOT NULL REFERENCES billing_models(id),
+            created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+            updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+            PRIMARY KEY (org_id, game_id)
+        );
+        CREATE INDEX platform_games_model ON platform_games(model_id);
+        CREATE TABLE fx_rates (
+            month TEXT NOT NULL,
+            base TEXT NOT NULL,
+            quote TEXT NOT NULL,
+            rate REAL NOT NULL CHECK (rate > 0),
+            source TEXT NOT NULL CHECK (source IN ('frankfurter', 'manual')),
+            updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+            updated_by TEXT NOT NULL,
+            PRIMARY KEY (month, base, quote)
+        );",
 ];
 
 function store(): PDO {
@@ -172,4 +195,78 @@ function parseModelForm(array $post, string $prefix = ''): array {
         return [null, 'Oran yüzde olarak girilmeli: 0\'dan büyük, en çok 100, en çok 4 ondalık (ör. 8 ya da 0,65).'];
     }
     return [['nickname' => $nickname, 'basis' => $basis, 'rate' => $rate], null];
+}
+
+function modelInUse(int $modelId): int {
+    $stmt = store()->prepare('SELECT COUNT(*) FROM platform_games WHERE model_id = ?');
+    $stmt->execute([$modelId]);
+    return (int)$stmt->fetchColumn();
+}
+
+// ---- Platform oyunları ----
+
+function platformGames(int $orgId): array {
+    $stmt = store()->prepare('SELECT g.*, m.nickname, m.basis, m.rate FROM platform_games g
+        JOIN billing_models m ON m.id = g.model_id WHERE g.org_id = ? ORDER BY g.game_name, g.game_id');
+    $stmt->execute([$orgId]);
+    return array_column($stmt->fetchAll(), null, 'game_id');
+}
+
+// Oyunları ekler ya da modelini değiştirir. $games: [game_id => ['name' => ..., 'model_id' => ...]]. Değişen sayısı döner.
+function savePlatformGames(int $orgId, array $games, string $username): int {
+    $db = store();
+    $models = array_flip(array_map('intval', array_column(billingModels($orgId), 'id')));
+    $current = platformGames($orgId);
+    $changed = 0;
+    $db->beginTransaction();
+    try {
+        foreach ($games as $gameId => $g) {
+            $modelId = (int)$g['model_id'];
+            if (!isset($models[$modelId])) {
+                throw new InvalidArgumentException("Oyun $gameId için geçersiz model.");
+            }
+            $old = $current[$gameId] ?? null;
+            if ($old && (int)$old['model_id'] === $modelId) {
+                continue;
+            }
+            if ($old) {
+                $db->prepare("UPDATE platform_games SET model_id = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE org_id = ? AND game_id = ?")
+                    ->execute([$modelId, $orgId, $gameId]);
+            } else {
+                $db->prepare('INSERT INTO platform_games (org_id, game_id, game_name, model_id) VALUES (?, ?, ?, ?)')
+                    ->execute([$orgId, $gameId, $g['name'], $modelId]);
+            }
+            logChange($username, 'platform_game', $orgId, $old ? 'update' : 'add', ['org_id' => $orgId, 'game_id' => (int)$gameId,
+                'game_name' => $old['game_name'] ?? $g['name'], 'old_model' => $old['nickname'] ?? null,
+                'new_model' => billingModel($modelId)['nickname']]);
+            $changed++;
+        }
+        $db->commit();
+    } catch (Throwable $e) {
+        $db->rollBack();
+        throw $e;
+    }
+    return $changed;
+}
+
+// ---- Kurlar ----
+
+function storedRates(string $month): array {
+    $stmt = store()->prepare('SELECT * FROM fx_rates WHERE month = ? ORDER BY base, quote');
+    $stmt->execute([$month]);
+    return $stmt->fetchAll();
+}
+
+function saveRate(string $month, string $base, string $quote, float $rate, string $source, string $username): void {
+    $stmt = store()->prepare('SELECT rate, source FROM fx_rates WHERE month = ? AND base = ? AND quote = ?');
+    $stmt->execute([$month, $base, $quote]);
+    $old = $stmt->fetch() ?: null;
+    store()->prepare("INSERT INTO fx_rates (month, base, quote, rate, source, updated_by) VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT (month, base, quote) DO UPDATE SET rate = excluded.rate, source = excluded.source,
+        updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), updated_by = excluded.updated_by")
+        ->execute([$month, $base, $quote, $rate, $source, $username]);
+    if (!$old || (float)$old['rate'] !== $rate || $old['source'] !== $source) {
+        logChange($username, 'fx_rate', null, $old ? 'update' : 'add', ['month' => $month, 'base' => $base, 'quote' => $quote,
+            'old' => $old, 'new' => ['rate' => $rate, 'source' => $source]]);
+    }
 }

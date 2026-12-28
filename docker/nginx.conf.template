@@ -1,0 +1,48 @@
+# Invoicer: yalnızca Caddy'den (${INVOICER_PROXY_IP}) gelen istekler. Giriş uygulamada (login.php, auth.php).
+server {
+    listen 8080;
+    server_name _;
+
+    root /app;
+    server_tokens off;
+    client_max_body_size 1m;
+
+    allow ${INVOICER_PROXY_IP};
+    allow 127.0.0.1;
+    deny  all;
+
+    location = / { rewrite ^ /platforms.php last; }
+    absolute_redirect off;
+
+    location ^~ /assets/ { try_files $uri =404; }
+
+    # Yalnızca bu sayfalar PHP'ye gider; diğer her şey (lib.php, store.php, tools ...) 404
+    location ~ ^/(platforms|platform|login|account)\.php$ {
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME /app$fastcgi_script_name;
+        fastcgi_param SCRIPT_NAME $fastcgi_script_name;
+        fastcgi_pass app:9000;
+        fastcgi_read_timeout 330s;
+    }
+
+    # İzleme: girişsiz ve IP kısıtlamasız tek yol. 200 "healthy invoicer" ya da 503 "FAIL <neden>".
+    location = /health {
+        allow all;
+        access_log off;
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME /app/health.php;
+        fastcgi_param SCRIPT_NAME /health.php;
+        fastcgi_pass app:9000;
+        fastcgi_connect_timeout 2s;
+        fastcgi_read_timeout 10s;
+        error_page 502 504 = @health_app_down;
+    }
+    location @health_app_down {
+        allow all;
+        default_type text/plain;
+        add_header Cache-Control "no-store" always;
+        return 503 "FAIL app";
+    }
+
+    location / { return 404; }
+}

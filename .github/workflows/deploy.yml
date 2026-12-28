@@ -1,0 +1,62 @@
+# main'e push -> sunucuya deploy (sunucuda git/GitHub anahtarı yok, kod rsync ile itilir).
+# Environment "pglobal" secret'ları: TAILSCALE_AUTHKEY (Headscale tag:ci), PROD_HOST, PROD_USER (ci-deploy),
+# PROD_SSH_KEY, PROD_KNOWN_HOSTS. ci-deploy anahtarı sunucuda ci-deploy-tools'a kilitli:
+# yalnızca /home/projects/application altına rsync ve "deploy <proje>" (docker compose up -d --build).
+# State'e kurulunca aynı adımlarla "pstate" job'u eklenir.
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  pglobal:
+    runs-on: ubuntu-24.04
+    environment: pglobal
+    env:
+      HOST: ${{ secrets.PROD_HOST }}
+      DEPLOY_USER: ${{ secrets.PROD_USER }}
+    steps:
+      - uses: actions/checkout@v5
+
+      # --accept-routes eklenmez: action kendisi ekliyor, iki kez verilirse "tailscale up" başarısız olur
+      - uses: tailscale/github-action@v4
+        with:
+          authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
+          args: --login-server=https://hs.wholex.net
+
+      - name: SSH anahtarı
+        env:
+          SSH_KEY: ${{ secrets.PROD_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.PROD_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy
+          chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      # Subnet route birkaç saniye gecikebilir
+      - name: Sunucunun 22 portunu bekle
+        run: |
+          for i in $(seq 1 20); do
+            nc -z -w 3 "$HOST" 22 && exit 0
+            sleep 3
+          done
+          echo "$HOST:22 erişilemedi" >&2
+          exit 1
+
+      - name: Kodu gönder (rsync)
+        run: |
+          rsync -az --delete \
+            --exclude .git --exclude .github \
+            --filter 'P /.env' --filter 'P /data/' \
+            -e "ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes" \
+            ./ "$DEPLOY_USER@$HOST:invoicer/"
+
+      - name: Deploy
+        run: ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes "$DEPLOY_USER@$HOST" deploy invoicer

@@ -125,7 +125,7 @@ layoutStart('Oyunlar', 'games');
 <?php if ($pending): ?>
 <div class="card tbl-card">
   <div class="card-h"><h3><?= h($month) ?> ayında sonucu won/lost olmayan bahisler</h3></div>
-  <p class="empty">Bunlar faturaya girmez. "pending" olanlar sonuçlandığında oynandıkları ayın faturasına girer.</p>
+  <p class="empty">Bunlar faturaya girmez. Bahis oluşturulduğu aya sayılır: "pending" olanlar fatura kesilmeden sonuçlanırsa bu ayın faturasına girer, sonra sonuçlanırsa hiçbir faturaya girmez.</p>
   <table class="tbl">
     <thead><tr><th>Tablo</th><th>Sonuç</th><th>Para birimi</th><th class="r">Adet</th><th class="r">Tutar</th></tr></thead>
     <tbody>

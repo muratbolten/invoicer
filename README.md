@@ -4,13 +4,22 @@ Platformlara (Wholex `organizations`) aylık fatura hazırlar. Resmi fatura muha
 invoicer tek satırlık tutarı ve müşteriye gidecek eki (Excel/PDF) üretir. İhtiyaç ve kararlar: proje dosyası
 `invoicer/ihtiyac.md`. Önce Global, sonra State'e aynı kodla ayrı `.env` ile kurulur.
 
-Bu sürüm (1. adım): iskelet, giriş, Wholex bağlantısı ve **Platformlar** ekranı.
+Bu sürüm (2. adım): Platformlar, platform oyunları ve kurlar. Fatura kesme ve ek (Excel/PDF) 3. adımda.
 
 - **Platformlar** (`platforms.php`): invoicer'daki platformlar ve Wholex'te olup henüz eklenmemiş platformlar
   (`organizations.business_id IN INVOICER_BUSINESS_IDS`, silinmişler hariç). Yeni platform ya **Faturalanır**
   (fatura para birimi + ilk fatura modeli, bu model varsayılan olur) ya da **Faturalanmaz** (ör. test) olarak eklenir.
 - **Platform** (`platform.php?id=`): durum, para birimi, varsayılan model, not; fatura modelleri (nickname, tip
-  GGR/Turnover, oran %) ekle/düzenle/sil (varsayılan silinemez); değişiklik geçmişi.
+  GGR/Turnover, oran %) ekle/düzenle/sil (varsayılan ve oyunlara bağlı model silinemez); değişiklik geçmişi.
+- **Oyunlar** (`games.php?org=&month=`): platform + ay seçilir. Bahis tabloları `online_game_system` içinde adı
+  `_bets` ile biten ve gereken kolonları (`user_id, game_variant_id, game_skin_id, currency_code, bet_amount,
+  winning_amount, result, created_at`) taşıyan tablolardır; diğerleri "Dahil edilmeyen tablolar"da listelenir.
+  O ay bahsi olup listede olmayan oyunlar platformun varsayılan modeliyle onaya gelir; bilinen oyunların modeli
+  değiştirilebilir. Bahis `created_at` ayına sayılır, `FUN` hariç, yalnız `won`/`lost`; o ayın diğer sonuçları
+  (pending, cancelled, push, boş) ayrı tabloda gösterilir. Oyun = `game_variant_skins.unique_game_id`.
+- **Kurlar** (`rates.php?month=`): ayın ortalama kuru (1 fatura para birimi = kur × para birimi). Kaynak
+  Frankfurter v2 (`/v2/rates?group=month`, `INVOICER_FX_URL`); bulunmayan kur elle girilir. Kurlar ay başına
+  saklanır ve fatura bunları kullanır; kuru olmayan para birimi faturayı durdurur (1 varsayılmaz).
 
 ## Veri
 

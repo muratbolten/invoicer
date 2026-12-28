@@ -71,6 +71,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         } elseif ($action === 'delete_model') {
             if ((int)$p['default_model_id'] === $id) {
                 $note = ['error', 'Varsayılan model silinemez; önce başka bir modeli varsayılan yapın.'];
+            } elseif ($n = modelInUse($id)) {
+                $note = ['error', "{$old['nickname']} modeli $n oyunda kullanılıyor; önce oyunları başka modele bağlayın."];
             } else {
                 $db->beginTransaction();
                 $db->prepare('DELETE FROM billing_models WHERE id = ?')->execute([$id]);

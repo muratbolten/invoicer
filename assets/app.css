@@ -354,3 +354,8 @@ dl.facts .m-fact { display: none; }
 table.tbl input, table.tbl select { border: 1px solid var(--border); background: var(--surface-2); color: var(--text); border-radius: 6px; padding: 5px 7px; font: inherit; font-size: 13px; }
 table.tbl input:focus, table.tbl select:focus { border-color: var(--accent); outline: none; }
 .help { font-size: 12px; margin: -4px 0 0; }
+
+/* Fatura tabloları */
+.tbl tr.group td { background: var(--surface-2); }
+.tbl tr.total td { border-top: 2px solid var(--border); }
+.tbl td.neg { color: var(--down); }

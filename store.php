@@ -96,6 +96,45 @@ const STORE_MIGRATIONS = [
             SELECT month, base, quote, rate, source, updated_at, updated_by FROM fx_rates;
         DROP TABLE fx_rates;
         ALTER TABLE fx_rates_new RENAME TO fx_rates;",
+    // Kesilen faturalar: kesim anındaki her şey donmuş hâlde (platform adı, para birimi, satırlar, model, oran, kur).
+    // Platform + ay için tek geçerli (issued) fatura; yeniden kesmek için önce iptal (cancelled kayıtta kalır).
+    4 => "
+        CREATE TABLE invoices (
+            id INTEGER PRIMARY KEY,
+            org_id INTEGER NOT NULL,
+            org_name TEXT NOT NULL,
+            month TEXT NOT NULL,
+            currency TEXT NOT NULL,
+            total REAL NOT NULL,
+            status TEXT NOT NULL DEFAULT 'issued' CHECK (status IN ('issued', 'cancelled')),
+            accounting_no TEXT,
+            summary TEXT NOT NULL DEFAULT '{}',
+            issued_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+            issued_by TEXT NOT NULL,
+            cancelled_at TEXT,
+            cancelled_by TEXT,
+            cancel_reason TEXT
+        );
+        CREATE UNIQUE INDEX invoices_one_issued ON invoices(org_id, month) WHERE status = 'issued';
+        CREATE TABLE invoice_lines (
+            invoice_id INTEGER NOT NULL REFERENCES invoices(id),
+            subscriber_id INTEGER NOT NULL,
+            subscriber_name TEXT NOT NULL,
+            game_id INTEGER NOT NULL,
+            game_name TEXT NOT NULL,
+            currency TEXT NOT NULL,
+            bets INTEGER NOT NULL,
+            sell REAL NOT NULL,
+            paid REAL NOT NULL,
+            model TEXT NOT NULL,
+            basis TEXT NOT NULL,
+            rate REAL NOT NULL,
+            commission REAL NOT NULL,
+            fx_rate REAL NOT NULL,
+            fx_source TEXT NOT NULL,
+            amount REAL NOT NULL
+        );
+        CREATE INDEX invoice_lines_invoice ON invoice_lines(invoice_id);",
 ];
 
 function store(): PDO {
@@ -292,5 +331,59 @@ function saveRate(string $month, string $base, string $quote, float $rate, strin
     if (!$old || (float)$old['rate'] !== $rate || $old['source'] !== $source) {
         logChange($username, 'fx_rate', null, $old ? 'update' : 'add', ['month' => $month, 'base' => $base, 'quote' => $quote,
             'old' => $old, 'new' => ['rate' => $rate, 'source' => $source]]);
+    }
+}
+
+// ---- Faturalar ----
+
+function invoices(?int $orgId = null): array {
+    $sql = 'SELECT * FROM invoices' . ($orgId ? ' WHERE org_id = ?' : '') . ' ORDER BY month DESC, org_name, id DESC';
+    $stmt = store()->prepare($sql);
+    $stmt->execute($orgId ? [$orgId] : []);
+    return $stmt->fetchAll();
+}
+
+function invoice(int $id): ?array {
+    $stmt = store()->prepare('SELECT * FROM invoices WHERE id = ?');
+    $stmt->execute([$id]);
+    return $stmt->fetch() ?: null;
+}
+
+function issuedInvoice(int $orgId, string $month): ?array {
+    $stmt = store()->prepare("SELECT * FROM invoices WHERE org_id = ? AND month = ? AND status = 'issued'");
+    $stmt->execute([$orgId, $month]);
+    return $stmt->fetch() ?: null;
+}
+
+function invoiceLines(int $id): array {
+    $stmt = store()->prepare('SELECT * FROM invoice_lines WHERE invoice_id = ? ORDER BY subscriber_name, subscriber_id, game_name, game_id, currency');
+    $stmt->execute([$id]);
+    return $stmt->fetchAll();
+}
+
+// Hesaplanmış faturayı (buildInvoice sonucu) dondurarak kaydeder. Döner: fatura id.
+function saveInvoice(array $p, string $month, array $calc, string $username): int {
+    $db = store();
+    $db->beginTransaction();
+    try {
+        $db->prepare('INSERT INTO invoices (org_id, org_name, month, currency, total, summary, issued_by) VALUES (?, ?, ?, ?, ?, ?, ?)')
+            ->execute([(int)$p['org_id'], $p['name'], $month, $p['currency'], $calc['total'],
+                json_encode(['models' => $calc['models'], 'fx' => $calc['fx'], 'pending' => $calc['pending'],
+                    'skipped' => array_keys($calc['skipped'])], JSON_UNESCAPED_UNICODE), $username]);
+        $id = (int)$db->lastInsertId();
+        $ins = $db->prepare('INSERT INTO invoice_lines (invoice_id, subscriber_id, subscriber_name, game_id, game_name, currency,
+            bets, sell, paid, model, basis, rate, commission, fx_rate, fx_source, amount) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+        foreach ($calc['lines'] as $l) {
+            $ins->execute([$id, $l['subscriber_id'], $l['subscriber_name'], $l['game_id'], $l['game_name'], $l['currency'],
+                $l['bets'], $l['sell'], $l['paid'], $l['model'], $l['basis'], $l['rate'], $l['commission'],
+                $l['fx_rate'], $l['fx_source'], $l['amount']]);
+        }
+        logChange($username, 'invoice', $id, 'issue', ['org_id' => (int)$p['org_id'], 'month' => $month,
+            'currency' => $p['currency'], 'total' => $calc['total']]);
+        $db->commit();
+        return $id;
+    } catch (Throwable $e) {
+        $db->rollBack();
+        throw $e;
     }
 }

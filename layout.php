@@ -4,6 +4,8 @@
 // Menü öğeleri: [etiket, adres, kısa ad (telefon), ikon]
 
 const NAV_ITEMS = [
+    'invoice' => ['Fatura kes', 'invoice.php', 'Fatura', '<path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h8M9 17h8"/>'],
+    'invoices' => ['Faturalar', 'invoices.php', 'Faturalar', '<path d="M4 6h16M4 12h16M4 18h10"/>'],
     'platforms' => ['Platformlar', 'platforms.php', 'Platformlar', '<rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/>'],
     'games' => ['Oyunlar', 'games.php', 'Oyunlar', '<circle cx="8" cy="12" r="3"/><path d="M15 9h4M17 7v4"/><rect x="2" y="5" width="20" height="14" rx="4"/>'],
     'rates' => ['Kurlar', 'rates.php', 'Kurlar', '<path d="M4 7h13l-3-3M20 17H7l3 3"/>'],

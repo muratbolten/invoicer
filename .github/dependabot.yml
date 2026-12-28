@@ -1,0 +1,16 @@
+# Base image güncellemeleri (2026-10-23, PHP CVE-2026-109618/109619 sonrası).
+# Dockerfile'larda tam sürüm sabit; yeni yama çıkınca Dependabot main'e PR açar.
+# Merge = deploy. PHP ve nginx'te sadece patch önerilir; minor/major geçiş elle yapılır
+# (nginx'te tek minor = mainline, örn. 1.31; stable çift minor, örn. 1.30).
+version: 2
+updates:
+  - package-ecosystem: docker
+    directories: ["/", "/docker"]
+    target-branch: main
+    schedule:
+      interval: daily
+    ignore:
+      - dependency-name: php
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: nginxinc/nginx-unprivileged
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]

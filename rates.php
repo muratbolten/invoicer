@@ -17,7 +17,21 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     checkCsrf();
     $base = strtoupper(trim((string)($_POST['base'] ?? '')));
     $quote = strtoupper(trim((string)($_POST['quote'] ?? '')));
-    if (!validCurrency($base) || !validCurrency($quote) || $base === $quote) {
+    if (isset($_POST['fetch_all'])) {
+        // Ayın para birimleri için, kullanılan her fatura para biriminden eksik kurları çek
+        $cur = array_map(fn($c) => strtoupper(trim($c)), (array)($_POST['cur'] ?? []));
+        $cur = array_values(array_filter($cur, 'validCurrency'));
+        $got = $miss = 0;
+        $err = null;
+        foreach (invoiceBases() as $b) {
+            $r = monthRates($month, $b, $cur, $user['username']);
+            $got += count($r['rates']) - 1;
+            $miss += count($r['missing']);
+            $err ??= $r['error'];
+        }
+        $note = $err ? ['error', $err] : ($miss ? ['error', "$miss kur Frankfurter'de bulunamadı; aşağıda \"yok\" görünenleri elle girin."]
+            : ['ok', 'Ayın bütün kurları hazır.']);
+    } elseif (!validCurrency($base) || !validCurrency($quote) || $base === $quote) {
         $note = ['error', 'Para birimleri 3 harfli ve farklı olmalı (ör. EUR → TRY).'];
     } elseif (isset($_POST['delete'])) {
         store()->prepare('DELETE FROM fx_rates WHERE month = ? AND base = ? AND quote = ?')->execute([$month, $base, $quote]);
@@ -40,6 +54,29 @@ if (!$note && isset($_GET['ok'])) {
     $note = ['ok', mb_substr((string)$_GET['ok'], 0, 200)];
 }
 $rates = storedRates($month);
+$bases = invoiceBases();
+$have = [];  // base => quote => row
+foreach ($rates as $r) {
+    $have[$r['base']][$r['quote']] = $r;
+}
+$currencies = [];
+[$wx, $wxError] = wholexOrError();
+if ($wx) {
+    try {
+        $currencies = monthCurrencies($wx, $month);
+    } catch (PDOException $e) {
+        error_log('invoicer: para birimleri: ' . $e->getMessage());
+        $wxError = 'Ayın para birimleri okunamadı.';
+    }
+}
+$missingCount = 0;
+foreach ($currencies as $c => $_) {
+    foreach ($bases as $b) {
+        if ($c !== $b && !isset($have[$b][$c])) {
+            $missingCount++;
+        }
+    }
+}
 
 layoutStart('Kurlar', 'rates');
 ?>
@@ -50,6 +87,31 @@ layoutStart('Kurlar', 'rates');
   <div class="actions"><button type="submit" class="btn primary">Göster</button></div>
 </form>
 <?= noticeBox($note) ?>
+<?php if ($wxError): ?><?= noticeBox(['error', 'Wholex verisi okunamadı: ' . $wxError]) ?><?php endif; ?>
+
+<?php if ($wx && !$wxError): ?>
+<form method="post" class="card tbl-card">
+  <?= csrfField() ?>
+  <div class="card-h"><h3><?= h($month) ?> ayında kullanılan para birimleri (<?= count($currencies) ?>)</h3>
+    <?php if ($missingCount): ?><button type="submit" name="fetch_all" value="1" class="btn primary">Eksik <?= $missingCount ?> kuru Frankfurter'den çek</button><?php endif; ?></div>
+  <p class="empty">Bütün platformlarda won/lost bahis yapılan para birimleri (FUN hariç). Kur sütunları, platformların fatura para birimleri.</p>
+  <?php if (!$currencies): ?><p class="empty">Bu ay bahis yok.</p><?php else: ?>
+  <table class="tbl">
+    <thead><tr><th>Para birimi</th><th class="r">Bahis</th><th class="r">Ciro</th>
+      <?php foreach ($bases as $b): ?><th class="r">1 <?= h($b) ?> =</th><?php endforeach; ?></tr></thead>
+    <tbody>
+    <?php foreach ($currencies as $c => $v): ?>
+      <tr><td><?= h($c) ?><input type="hidden" name="cur[]" value="<?= h($c) ?>"></td>
+        <td class="r num"><?= number_format($v['bets'], 0, ',', '.') ?></td><td class="r num"><?= number_format($v['sell'], 2, ',', '.') ?></td>
+        <?php foreach ($bases as $b): $r = $have[$b][$c] ?? null; ?>
+          <td class="r num"><?php if ($c === $b): ?>1<?php elseif ($r): ?><?= fmtFx((float)$r['rate']) ?><?= $r['source'] === 'manual' ? ' <span class="tag admin">Elle</span>' : '' ?><?php else: ?><span class="tag off">yok</span><?php endif; ?></td>
+        <?php endforeach; ?></tr>
+    <?php endforeach; ?>
+    </tbody>
+  </table>
+  <?php endif; ?>
+</form>
+<?php endif; ?>
 
 <div class="card tbl-card">
   <div class="card-h"><h3><?= h($month) ?> kurları</h3></div>
